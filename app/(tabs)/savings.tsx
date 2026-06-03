@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useChargingStore } from '@/stores/chargingStore';
-import type { SavingsProjection } from '@/types';
+import { SavingsWidget } from '@/components/SavingsWidget';
+import { AdBanner } from '@/components/AdBanner';
 
 export default function SavingsScreen() {
   const settings = useChargingStore(s => s.settings);
@@ -40,6 +41,7 @@ export default function SavingsScreen() {
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <AdBanner />
       <View style={styles.header}>
         <Text style={styles.title}>💰 Ahorro</Text>
         <Text style={styles.subtitle}>Proyección de ahorro EV vs Gasolina</Text>

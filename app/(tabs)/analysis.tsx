@@ -8,6 +8,7 @@ import {
 import { useChargingStore } from '@/stores/chargingStore';
 import { CostChart } from '@/components/CostChart';
 import { TripTracker } from '@/components/TripTracker';
+import { AdBanner } from '@/components/AdBanner';
 
 export default function AnalysisScreen() {
   const sessions = useChargingStore(s => s.sessions);
@@ -30,6 +31,7 @@ export default function AnalysisScreen() {
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <AdBanner />
       <View style={styles.header}>
         <Text style={styles.title}>📊 Análisis</Text>
       </View>

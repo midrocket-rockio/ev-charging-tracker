@@ -11,6 +11,8 @@ import { useChargingStore } from '@/stores/chargingStore';
 import { ChargeCard } from '@/components/ChargeCard';
 import { SavingsWidget } from '@/components/SavingsWidget';
 import { MaintenanceAlert } from '@/components/MaintenanceAlert';
+import { AdBanner, PremiumUpgradeModal } from '@/components/AdBanner';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function ChargingScreen() {
   const sessions = useChargingStore(s => s.sessions);
@@ -20,6 +22,7 @@ export default function ChargingScreen() {
   const getCostComparison = useChargingStore(s => s.getCostComparison);
 
   const [refreshing, setRefreshing] = React.useState(false);
+  const [showUpgrade, setShowUpgrade] = React.useState(false);
 
   const refresh = () => {
     setRefreshing(true);
@@ -36,6 +39,9 @@ export default function ChargingScreen() {
       style={styles.container}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={['#16a34a']} />}
     >
+      {/* AdMob Banner */}
+      <AdBanner />
+
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>⚡ EV Charging Tracker</Text>
@@ -90,7 +96,22 @@ export default function ChargingScreen() {
       </View>
 
       <View style={{ height: 40 }} />
+
+      {/* Premium Upsell */}
+      <TouchableOpacity style={styles.upgradeCard} onPress={() => setShowUpgrade(true)}>
+        <View style={styles.upgradeIcon}>
+          <Ionicons name="flash" size={24} color="#16a34a" />
+        </View>
+        <View>
+          <Text style={styles.upgradeTitle}>Upgrade to Premium</Text>
+          <Text style={styles.upgradeDesc}>Multi-vehicle, route planning, no ads</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color="#16a34a" />
+      </TouchableOpacity>
     </ScrollView>
+
+    {/* Premium Upgrade Modal */}
+    <PremiumUpgradeModal visible={showUpgrade} onClose={() => setShowUpgrade(false)} />
   );
 }
 
@@ -163,5 +184,35 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 14,
     color: '#999',
+  },
+  upgradeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    backgroundColor: '#F0FDF4',
+    borderRadius: 14,
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  upgradeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  upgradeTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  upgradeDesc: {
+    fontSize: 12,
+    color: '#15803D',
+    marginTop: 2,
   },
 });
