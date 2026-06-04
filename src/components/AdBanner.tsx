@@ -1,16 +1,185 @@
-import React from 'react';
-import { StyleSheet, View, Text, Modal, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Modal,
+  TouchableOpacity,
+  ActivityIndicator,
+  Platform,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  BannerAd,
+  BannerAdSize,
+  RewardedAd,
+  RewardedAdEventType,
+} from 'react-native-google-mobile-ads';
+import { getAdUnitId, ADMOB_CONFIG } from '@/services/adConfig';
+import { IAP_CONFIG } from '@/services/storeConfig';
+import { usePremium } from '@/hooks/usePremium';
 
-export function AdBanner() {
+interface AdBannerProps {
+  /** Override the default banner size */
+  size?: BannerAdSize;
+  /** Callback when ad loads successfully */
+  onAdLoaded?: () => void;
+  /** Callback when ad fails to load */
+  onAdFailedToLoad?: (error: Error) => void;
+  /** Whether to show a fallback placeholder when ad is not available */
+  showFallback?: boolean;
+}
+
+/**
+ * AdBanner component that renders a real AdMob banner ad.
+ * Falls back to a placeholder when ads are unavailable.
+ */
+export function AdBanner({
+  size = BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
+  onAdLoaded,
+  onAdFailedToLoad,
+  showFallback = true,
+}: AdBannerProps) {
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [isFailed, setIsFailed] = useState(false);
+  const bannerRef = useRef<BannerAd | null>(null);
+
+  const adUnitId =
+    Platform.OS === 'android'
+      ? getAdUnitId('banner')
+      : getAdUnitId('banner');
+
+  const handleAdLoaded = useCallback(() => {
+    setIsLoaded(true);
+    setIsFailed(false);
+    onAdLoaded?.();
+  }, [onAdLoaded]);
+
+  const handleAdFailedToLoad = useCallback(
+    (error: Error) => {
+      console.warn('AdMob banner failed to load:', error.message);
+      setIsLoaded(false);
+      setIsFailed(true);
+      onAdFailedToLoad?.(error);
+    },
+    [onAdFailedToLoad]
+  );
+
+  // Reset failed state when ad unit changes
+  useEffect(() => {
+    setIsFailed(false);
+  }, [adUnitId]);
+
+  if (isFailed && !showFallback) {
+    return null;
+  }
+
   return (
-    <View style={styles.adBanner}>
-      <Text style={styles.adLabel}>AD</Text>
+    <View style={styles.container}>
+      {isLoaded ? (
+        <BannerAd
+          ref={bannerRef}
+          unitId={adUnitId}
+          size={size}
+          onAdLoaded={handleAdLoaded}
+          onAdFailedToLoad={handleAdFailedToLoad}
+          onAdOpened={() => {
+            // Handle ad opened
+          }}
+          onAdClosed={() => {
+            // Handle ad closed
+          }}
+          requestOptions={{
+            requestNonPersonalizedAdsOnly: false,
+          }}
+        />
+      ) : (
+        <View style={styles.placeholder}>
+          <ActivityIndicator size="small" color="#16a34a" />
+        </View>
+      )}
     </View>
   );
 }
 
-export function PremiumUpgradeModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+/**
+ * Interstitial ad manager singleton.
+ * Shows interstitial ads after a configured number of screen views.
+ */
+export class InterstitialAdManager {
+  private static instance: InterstitialAdManager | null = null;
+  private ad: RewardedAd | null = null;
+  private viewCount = 0;
+  private isReady = false;
+
+  static getInstance(): InterstitialAdManager {
+    if (!InterstitialAdManager.instance) {
+      InterstitialAdManager.instance = new InterstitialAdManager();
+    }
+    return InterstitialAdManager.instance;
+  }
+
+  showIfReady(): boolean {
+    if (this.isReady) {
+      this.isReady = false;
+      this.loadNewAd();
+      return true;
+    }
+    return false;
+  }
+
+  trackView(): void {
+    this.viewCount++;
+    if (
+      this.viewCount >= ADMOB_CONFIG.INTERSTITIAL_FREQUENCY &&
+      !this.isReady
+    ) {
+      this.loadNewAd();
+    }
+  }
+
+  private loadNewAd(): void {
+    const adUnitId = getAdUnitId('interstitial');
+    this.ad = RewardedAd.createForAdRequest(adUnitId, {
+      requestNonPersonalizedAdsOnly: false,
+    });
+
+    this.ad.addListener(RewardedAdEventType.AdEventClosed, () => {
+      // Reset counter after ad is shown
+      this.viewCount = 0;
+      this.isReady = false;
+    });
+
+    this.ad.addListener(RewardedAdEventType.AdEventOpened, () => {
+      this.isReady = false;
+    });
+
+    this.ad.load();
+  }
+}
+
+/**
+ * PremiumUpgradeModal component integrated with IAP.
+ * Allows users to purchase premium features and restore purchases.
+ */
+export function PremiumUpgradeModal({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const { isPremium, isLoading, purchasePremium, restorePurchases } =
+    usePremium();
+
+  const handlePurchase = useCallback(async () => {
+    await purchasePremium();
+  }, [purchasePremium]);
+
+  const handleRestore = useCallback(async () => {
+    await restorePurchases();
+  }, [restorePurchases]);
+
   return (
     <Modal visible={visible} transparent animationType="slide">
       <View style={styles.modalOverlay}>
@@ -22,43 +191,66 @@ export function PremiumUpgradeModal({ visible, onClose }: { visible: boolean; on
             <Ionicons name="flash" size={48} color="#16a34a" />
           </View>
           <Text style={styles.premiumTitle}>Upgrade to Premium</Text>
-          <Text style={styles.premiumDesc}>Unlock advanced EV features</Text>
+          <Text style={styles.premiumDesc}>
+            Unlock advanced EV features
+          </Text>
 
           <View style={styles.featureList}>
-            {[
-              { icon: 'analytics', text: 'Advanced charging cost analysis' },
-              { icon: 'car', text: 'Multiple vehicle support' },
-              { icon: 'navigate', text: 'Route planning with chargers' },
-              { icon: 'notifications', text: 'Charging station alerts' },
-              { icon: 'download', text: 'Export charging data' },
-              { icon: 'ad-off', text: 'No ads experience' },
-            ].map((f, i) => (
+            {IAP_CONFIG.PREMIUM_FEATURES.map((feature, i) => (
               <View key={i} style={styles.featureItem}>
-                <Ionicons name={f.icon as any} size={18} color="#16a34a" />
-                <Text style={styles.featureText}>{f.text}</Text>
+                <Ionicons name="checkmark-circle" size={18} color="#16a34a" />
+                <Text style={styles.featureText}>{feature}</Text>
               </View>
             ))}
           </View>
 
-          <TouchableOpacity style={styles.upgradeBtn}>
-            <Text style={styles.upgradeBtnText}>Upgrade — $2.99</Text>
-          </TouchableOpacity>
-          <Text style={styles.upgradeSub}>One-time purchase · Restore Purchase</Text>
+          {isPremium ? (
+            <View style={styles.purchasedBadge}>
+              <Ionicons name="checkmark-circle" size={24} color="#fff" />
+              <Text style={styles.purchasedText}>Premium Active</Text>
+            </View>
+          ) : (
+            <>
+              <TouchableOpacity
+                style={styles.upgradeBtn}
+                onPress={handlePurchase}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.upgradeBtnText}>
+                    Upgrade — {IAP_CONFIG.PREMIUM_PRICE}
+                  </Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleRestore}>
+                <Text style={styles.restoreText}>Restore Purchase</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
     </Modal>
   );
 }
 
+export default AdBanner;
+
 const styles = StyleSheet.create({
-  adBanner: {
+  container: {
+    alignItems: 'center',
+    marginHorizontal: 0,
+    marginBottom: 8,
+    marginTop: 8,
+  },
+  placeholder: {
     height: 50,
-    backgroundColor: '#F0F0F0',
-    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#F0F0F0',
+    borderRadius: 8,
     marginHorizontal: 16,
-    marginBottom: 12,
     borderWidth: 1,
     borderColor: '#E0E0E0',
   },
@@ -137,9 +329,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#fff',
   },
-  upgradeSub: {
+  restoreText: {
     fontSize: 12,
     color: '#9CA3AF',
     marginTop: 8,
+    textDecorationLine: 'underline',
+  },
+  purchasedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#16a34a',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    width: '100%',
+    alignItems: 'center',
+  },
+  purchasedText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
   },
 });

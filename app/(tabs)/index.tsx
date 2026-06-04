@@ -11,7 +11,8 @@ import { useChargingStore } from '@/stores/chargingStore';
 import { ChargeCard } from '@/components/ChargeCard';
 import { SavingsWidget } from '@/components/SavingsWidget';
 import { MaintenanceAlert } from '@/components/MaintenanceAlert';
-import { AdBanner, PremiumUpgradeModal } from '@/components/AdBanner';
+import { AdBanner, PremiumUpgradeModal, InterstitialAdManager } from '@/components/AdBanner';
+import { usePremium } from '@/hooks/usePremium';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function ChargingScreen() {
@@ -21,12 +22,19 @@ export default function ChargingScreen() {
   const getTotalCost = useChargingStore(s => s.getTotalCost);
   const getCostComparison = useChargingStore(s => s.getCostComparison);
 
+  const { isPremium, isLoading, purchasePremium, restorePurchases } = usePremium();
+  const interstitialManager = React.useMemo(() => InterstitialAdManager.getInstance(), []);
+
   const [refreshing, setRefreshing] = React.useState(false);
   const [showUpgrade, setShowUpgrade] = React.useState(false);
 
   const refresh = () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 500);
+    setTimeout(() => {
+      setRefreshing(false);
+      // Track view for interstitial ad
+      interstitialManager.trackView();
+    }, 500);
   };
 
   const costComp = getCostComparison();
@@ -110,8 +118,11 @@ export default function ChargingScreen() {
       </TouchableOpacity>
     </ScrollView>
 
-    {/* Premium Upgrade Modal */}
-    <PremiumUpgradeModal visible={showUpgrade} onClose={() => setShowUpgrade(false)} />
+    {/* Premium Upgrade Modal with IAP integration */}
+    <PremiumUpgradeModal
+      visible={showUpgrade}
+      onClose={() => setShowUpgrade(false)}
+    />
   );
 }
 
