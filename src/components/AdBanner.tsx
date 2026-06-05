@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Platform,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -18,6 +19,8 @@ import {
 import { getAdUnitId, ADMOB_CONFIG } from '@/services/adConfig';
 import { IAP_CONFIG } from '@/services/storeConfig';
 import { usePremium } from '@/hooks/usePremium';
+import { useAdPerformanceStore } from '@/services/adTracking';
+import { useRewardedAd } from '@/hooks/useRewardedAd';
 
 interface AdBannerProps {
   /** Override the default banner size */
@@ -43,26 +46,26 @@ export function AdBanner({
   const [isLoaded, setIsLoaded] = useState(false);
   const [isFailed, setIsFailed] = useState(false);
   const bannerRef = useRef<BannerAd | null>(null);
+  const trackEvent = useAdPerformanceStore((s) => s.trackEvent);
 
-  const adUnitId =
-    Platform.OS === 'android'
-      ? getAdUnitId('banner')
-      : getAdUnitId('banner');
+  const adUnitId = getAdUnitId('banner');
 
   const handleAdLoaded = useCallback(() => {
     setIsLoaded(true);
     setIsFailed(false);
+    trackEvent('banner_load_success');
     onAdLoaded?.();
-  }, [onAdLoaded]);
+  }, [onAdLoaded, trackEvent]);
 
   const handleAdFailedToLoad = useCallback(
     (error: Error) => {
       console.warn('AdMob banner failed to load:', error.message);
       setIsLoaded(false);
       setIsFailed(true);
+      trackEvent('banner_load_failure', { error: error.message });
       onAdFailedToLoad?.(error);
     },
-    [onAdFailedToLoad]
+    [onAdFailedToLoad, trackEvent]
   );
 
   // Reset failed state when ad unit changes
@@ -84,7 +87,10 @@ export function AdBanner({
           onAdLoaded={handleAdLoaded}
           onAdFailedToLoad={handleAdFailedToLoad}
           onAdOpened={() => {
-            // Handle ad opened
+            trackEvent('banner_impression');
+          }}
+          onAdClicked={() => {
+            trackEvent('banner_click');
           }}
           onAdClosed={() => {
             // Handle ad closed
@@ -111,6 +117,8 @@ export class InterstitialAdManager {
   private ad: RewardedAd | null = null;
   private viewCount = 0;
   private isReady = false;
+  private isLoading = false;
+  private lastShowTime = 0;
 
   static getInstance(): InterstitialAdManager {
     if (!InterstitialAdManager.instance) {
@@ -120,7 +128,12 @@ export class InterstitialAdManager {
   }
 
   showIfReady(): boolean {
-    if (this.isReady) {
+    const now = Date.now();
+    const cooldownElapsed =
+      now - this.lastShowTime >= ADMOB_CONFIG.INTERSTITIAL_COOLDOWN_MS;
+
+    if (this.isReady && cooldownElapsed) {
+      this.lastShowTime = now;
       this.isReady = false;
       this.loadNewAd();
       return true;
@@ -132,29 +145,55 @@ export class InterstitialAdManager {
     this.viewCount++;
     if (
       this.viewCount >= ADMOB_CONFIG.INTERSTITIAL_FREQUENCY &&
-      !this.isReady
+      !this.isReady &&
+      !this.isLoading
     ) {
       this.loadNewAd();
     }
   }
 
   private loadNewAd(): void {
+    this.isLoading = true;
     const adUnitId = getAdUnitId('interstitial');
+    const trackEvent = useAdPerformanceStore.getState().trackEvent;
+
     this.ad = RewardedAd.createForAdRequest(adUnitId, {
       requestNonPersonalizedAdsOnly: false,
     });
 
+    this.ad.addListener(RewardedAdEventType.AdEventLoaded, () => {
+      this.isLoading = false;
+      this.isReady = true;
+      trackEvent('interstitial_load_success');
+    });
+
+    this.ad.addListener(RewardedAdEventType.AdEventOpened, () => {
+      trackEvent('interstitial_impression');
+    });
+
     this.ad.addListener(RewardedAdEventType.AdEventClosed, () => {
-      // Reset counter after ad is shown
       this.viewCount = 0;
       this.isReady = false;
     });
 
-    this.ad.addListener(RewardedAdEventType.AdEventOpened, () => {
+    this.ad.addListener(RewardedAdEventType.AdEventClicked, () => {
+      trackEvent('interstitial_click');
+    });
+
+    this.ad.addListener(RewardedAdEventType.AdEventError, (error) => {
+      console.warn('Interstitial ad error:', error.message);
+      this.isLoading = false;
       this.isReady = false;
+      trackEvent('interstitial_load_failure', { error: error.message });
     });
 
     this.ad.load();
+  }
+
+  show(): void {
+    if (this.ad && this.isReady) {
+      this.ad.show();
+    }
   }
 }
 
@@ -232,6 +271,59 @@ export function PremiumUpgradeModal({
         </View>
       </View>
     </Modal>
+  );
+}
+
+/**
+ * RewardedAdView — Shows a "Watch ad to unlock" button for premium features.
+ * Uses the useRewardedAd hook internally.
+ */
+export function RewardedAdView({
+  feature,
+  children,
+  adLabel,
+}: {
+  feature: string;
+  children: React.ReactNode;
+  adLabel?: string;
+}) {
+  const { show, isLoading, hasEarnedReward, cooldownRemaining } =
+    useRewardedAd();
+
+  const handleWatchAd = useCallback(async () => {
+    const rewarded = await show(feature as string);
+    if (rewarded) {
+      Alert.alert('Reward Earned!', 'You have unlocked the feature.');
+    }
+  }, [show, feature]);
+
+  if (hasEarnedReward) {
+    return <>{children}</>;
+  }
+
+  return (
+    <View style={styles.rewardedContainer}>
+      <TouchableOpacity
+        style={styles.rewardedBtn}
+        onPress={handleWatchAd}
+        disabled={isLoading || cooldownRemaining > 0}
+      >
+        {isLoading ? (
+          <ActivityIndicator color="#fff" />
+        ) : cooldownRemaining > 0 ? (
+          <Text style={styles.rewardedBtnText}>
+            Wait {Math.ceil(cooldownRemaining / 1000)}s
+          </Text>
+        ) : (
+          <>
+            <Ionicons name="play-circle" size={20} color="#fff" />
+            <Text style={styles.rewardedBtnText}>
+              {adLabel || 'Watch Ad to Unlock'}
+            </Text>
+          </>
+        )}
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -348,6 +440,26 @@ const styles = StyleSheet.create({
   },
   purchasedText: {
     fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  rewardedContainer: {
+    padding: 8,
+    alignItems: 'center',
+  },
+  rewardedBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#16a34a',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    minWidth: 200,
+    justifyContent: 'center',
+  },
+  rewardedBtnText: {
+    fontSize: 14,
     fontWeight: '700',
     color: '#fff',
   },

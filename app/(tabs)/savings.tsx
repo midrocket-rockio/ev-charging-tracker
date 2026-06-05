@@ -10,21 +10,38 @@ import {
 import { useChargingStore } from '@/stores/chargingStore';
 import { SavingsWidget } from '@/components/SavingsWidget';
 import { AdBanner } from '@/components/AdBanner';
+import { useInterstitial } from '@/hooks/useInterstitial';
+import { useRewardedAd } from '@/hooks/useRewardedAd';
+import { REWARDED_AD_FEATURES } from '@/services/adConfig';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function SavingsScreen() {
-  const settings = useChargingStore(s => s.settings);
-  const updateSettings = useChargingStore(s => s.updateSettings);
-  const getCostComparison = useChargingStore(s => s.getCostComparison);
-  const getMonthlyProjection = useChargingStore(s => s.getMonthlyProjection);
-  const sessions = useChargingStore(s => s.sessions);
+  const settings = useChargingStore((s) => s.settings);
+  const updateSettings = useChargingStore((s) => s.updateSettings);
+  const getCostComparison = useChargingStore((s) => s.getCostComparison);
+  const getMonthlyProjection = useChargingStore(
+    (s) => s.getMonthlyProjection
+  );
+  const sessions = useChargingStore((s) => s.sessions);
+
+  const interstitial = useInterstitial();
+  const rewardedAd = useRewardedAd();
 
   const costComp = getCostComparison();
   const projections = getMonthlyProjection();
 
-  const [evEfficiency, setEvEfficiency] = React.useState(settings.evEfficiency.toString());
-  const [gasKmPerLiter, setGasKmPerLiter] = React.useState(settings.gasKmPerLiter.toString());
-  const [gasPrice, setGasPrice] = React.useState(settings.gasPricePerLiter.toString());
-  const [monthlyKm, setMonthlyKm] = React.useState(settings.monthlyKm.toString());
+  const [evEfficiency, setEvEfficiency] = React.useState(
+    settings.evEfficiency.toString()
+  );
+  const [gasKmPerLiter, setGasKmPerLiter] = React.useState(
+    settings.gasKmPerLiter.toString()
+  );
+  const [gasPrice, setGasPrice] = React.useState(
+    settings.gasPricePerLiter.toString()
+  );
+  const [monthlyKm, setMonthlyKm] = React.useState(
+    settings.monthlyKm.toString()
+  );
 
   const handleSave = () => {
     updateSettings({
@@ -39,18 +56,58 @@ export default function SavingsScreen() {
   const totalKwh = sessions.reduce((sum, s) => sum + s.kwh, 0);
   const totalCost = sessions.reduce((sum, s) => sum + s.cost, 0);
 
+  /**
+   * Show interstitial ad on savings screen.
+   */
+  const handleShowInterstitial = () => {
+    interstitial.show();
+  };
+
+  /**
+   * Watch rewarded ad to remove banner ads temporarily.
+   */
+  const handleUnlockRemoveAds = async () => {
+    const rewarded = await rewardedAd.show(
+      REWARDED_AD_FEATURES.REMOVE_BANNER_ADS
+    );
+    if (rewarded) {
+      // In production, persist this state in the store
+      // For now, just show confirmation
+      // This would set a flag to hide banner ads for a period
+      console.log('Banner ads removed for this session');
+    }
+  };
+
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* AdMob Banner — Savings screen */}
       <AdBanner />
+
       <View style={styles.header}>
-        <Text style={styles.title}>💰 Ahorro</Text>
-        <Text style={styles.subtitle}>Proyección de ahorro EV vs Gasolina</Text>
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>💰 Ahorro</Text>
+          <TouchableOpacity
+            style={styles.interstitialBtn}
+            onPress={handleShowInterstitial}
+          >
+            <Ionicons name="expand" size={18} color="#16a34a" />
+            <Text style={styles.interstitialBtnText}>Full Screen</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.subtitle}>
+          Proyección de ahorro EV vs Gasolina
+        </Text>
       </View>
 
       {/* Big Savings Number */}
       <View style={styles.savingsHero}>
         <Text style={styles.savingsHeroLabel}>Ahorro Anual Estimado</Text>
-        <Text style={styles.savingsHeroValue}>{costComp.annualSavings.toFixed(0)}€</Text>
+        <Text style={styles.savingsHeroValue}>
+          {costComp.annualSavings.toFixed(0)}€
+        </Text>
         <Text style={styles.savingsHeroSub}>
           {costComp.monthlySavings.toFixed(0)}€ por mes
         </Text>
@@ -61,7 +118,9 @@ export default function SavingsScreen() {
         <Text style={styles.sectionTitle}>Configuración</Text>
         <View style={styles.settingsCard}>
           <View style={styles.settingRow}>
-            <Text style={styles.settingLabel}>Consumo EV (kWh/100km)</Text>
+            <Text style={styles.settingLabel}>
+              Consumo EV (kWh/100km)
+            </Text>
             <TextInput
               style={styles.settingInput}
               value={evEfficiency}
@@ -70,7 +129,9 @@ export default function SavingsScreen() {
             />
           </View>
           <View style={styles.settingRow}>
-            <Text style={styles.settingLabel}>km por litro (gasolina)</Text>
+            <Text style={styles.settingLabel}>
+              km por litro (gasolina)
+            </Text>
             <TextInput
               style={styles.settingInput}
               value={gasKmPerLiter}
@@ -79,7 +140,9 @@ export default function SavingsScreen() {
             />
           </View>
           <View style={styles.settingRow}>
-            <Text style={styles.settingLabel}>Precio gasolina (€/L)</Text>
+            <Text style={styles.settingLabel}>
+              Precio gasolina (€/L)
+            </Text>
             <TextInput
               style={styles.settingInput}
               value={gasPrice}
@@ -102,21 +165,57 @@ export default function SavingsScreen() {
         </View>
       </View>
 
+      {/* Rewarded Ad: Remove Banner Ads */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>🎁 Unlock Features</Text>
+        <TouchableOpacity
+          style={styles.unlockCard}
+          onPress={handleUnlockRemoveAds}
+          disabled={rewardedAd.isLoading}
+        >
+          <Ionicons name="remove-circle" size={22} color="#16a34a" />
+          <View style={styles.unlockInfo}>
+            <Text style={styles.unlockTitle}>Remove Banner Ads</Text>
+            <Text style={styles.unlockDesc}>
+              Watch a video to hide banner ads for this session
+            </Text>
+          </View>
+          {rewardedAd.isLoading ? (
+            <ActivityIndicator color="#16a34a" />
+          ) : (
+            <Ionicons name="play-circle" size={22} color="#16a34a" />
+          )}
+        </TouchableOpacity>
+      </View>
+
       {/* Cost Breakdown */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Desglose de Costos</Text>
         <View style={styles.breakdownCard}>
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>Costo/kWh EV</Text>
-            <Text style={styles.breakdownValue}>{settings.evEfficiency > 0 ? (settings.evEfficiency / 100 * costComp.evCostPerKm).toFixed(3) : '—'}€/100km</Text>
+            <Text style={styles.breakdownValue}>
+              {settings.evEfficiency > 0
+                ? (
+                    settings.evEfficiency /
+                      100 *
+                      costComp.evCostPerKm
+                  ).toFixed(3)
+                : '—'}
+              €/100km
+            </Text>
           </View>
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>EV por mes</Text>
-            <Text style={styles.breakdownValue}>{costComp.evCostPerMonth.toFixed(0)}€</Text>
+            <Text style={styles.breakdownValue}>
+              {costComp.evCostPerMonth.toFixed(0)}€
+            </Text>
           </View>
           <View style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>Gasolina por mes</Text>
-            <Text style={styles.breakdownValue}>{costComp.gasCostPerMonth.toFixed(0)}€</Text>
+            <Text style={styles.breakdownValue}>
+              {costComp.gasCostPerMonth.toFixed(0)}€
+            </Text>
           </View>
         </View>
       </View>
@@ -129,14 +228,30 @@ export default function SavingsScreen() {
             <Text style={styles.projectionCol}>Mes</Text>
             <Text style={styles.projectionCol}>EV</Text>
             <Text style={styles.projectionCol}>Gas</Text>
-            <Text style={[styles.projectionCol, { color: '#16a34a' }]}>Ahorro</Text>
+            <Text
+              style={[
+                styles.projectionCol,
+                { color: '#16a34a' },
+              ]}
+            >
+              Ahorro
+            </Text>
           </View>
           {projections.slice(0, 12).map((p, i) => (
             <View key={i} style={styles.projectionRow}>
               <Text style={styles.projectionCol}>{p.month}</Text>
-              <Text style={styles.projectionCol}>{p.evCost.toFixed(0)}€</Text>
-              <Text style={styles.projectionCol}>{p.gasCost.toFixed(0)}€</Text>
-              <Text style={[styles.projectionCol, { color: '#16a34a', fontWeight: '700' }]}>
+              <Text style={styles.projectionCol}>
+                {p.evCost.toFixed(0)}€
+              </Text>
+              <Text style={styles.projectionCol}>
+                {p.gasCost.toFixed(0)}€
+              </Text>
+              <Text
+                style={[
+                  styles.projectionCol,
+                  { color: '#16a34a', fontWeight: '700' },
+                ]}
+              >
                 {p.savings.toFixed(0)}€
               </Text>
             </View>
@@ -153,11 +268,15 @@ export default function SavingsScreen() {
             <Text style={styles.statLabel}>Cargas</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>{totalKwh.toFixed(0)}</Text>
+            <Text style={styles.statValue}>
+              {totalKwh.toFixed(0)}
+            </Text>
             <Text style={styles.statLabel}>kWh</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>{totalCost.toFixed(0)}€</Text>
+            <Text style={styles.statValue}>
+              {totalCost.toFixed(0)}€
+            </Text>
             <Text style={styles.statLabel}>Gastado</Text>
           </View>
         </View>
@@ -178,10 +297,31 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     paddingBottom: 16,
   },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   title: {
     fontSize: 26,
     fontWeight: '800',
     color: '#166534',
+  },
+  interstitialBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0FDF4',
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  interstitialBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#16a34a',
   },
   subtitle: {
     fontSize: 14,
@@ -352,6 +492,33 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 11,
     color: '#999',
+    marginTop: 2,
+  },
+  unlockCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 16,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  unlockInfo: {
+    flex: 1,
+  },
+  unlockTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  unlockDesc: {
+    fontSize: 12,
+    color: '#6B7280',
     marginTop: 2,
   },
 });
