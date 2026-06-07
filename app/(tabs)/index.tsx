@@ -7,6 +7,7 @@ import {
   StyleSheet,
   RefreshControl,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useChargingStore } from '@/stores/chargingStore';
 import { ChargeCard } from '@/components/ChargeCard';
