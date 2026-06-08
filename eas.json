@@ -13,9 +13,24 @@
     "preview": {
       "distribution": "internal"
     },
-    "production": {}
+    "production": {
+      "ios": {
+        "autoIncrement": true,
+        "resourceConfiguration": {
+          "cpuLimit": 4,
+          "memoryLimit": 8589934592
+        }
+      }
+    }
   },
   "submit": {
-    "ios": {}
+    "production": {
+      "ios": {
+        "ascAppId": "",
+        "appleId": "",
+        "ascTeamId": "",
+        "teamId": ""
+      }
+    }
   }
 }
